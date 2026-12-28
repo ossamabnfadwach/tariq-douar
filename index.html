@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>طريق الدوار</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#bcd3de;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#msg{position:fixed;top:8px;left:8px;right:8px;background:#23343bdd;color:#fff;padding:10px;border-radius:8px;text-align:center;font-size:14px}
+button{position:fixed;border:0;border-radius:14px;background:#f2b21b;color:#23343b;font:bold 24px system-ui;width:68px;height:68px}
+#up{bottom:96px;left:92px}#down{bottom:16px;left:92px}#left{bottom:16px;left:16px}#right{bottom:16px;left:168px}
+#bridge{bottom:16px;right:16px;width:110px;font-size:17px}
+</style>
+</head>
+<body>
+<div id="msg"></div>
+<button id="up">▲</button><button id="down">▼</button><button id="left">◀</button><button id="right">▶</button>
+<button id="bridge">بني القنطرة</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const W=81,D=51,OX=40,OZ=25,NEED=60;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xbcd3de);
+const cam=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,300);
+const ren=new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(innerWidth,innerHeight);
+document.body.appendChild(ren.domElement);
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
+scene.add(new THREE.HemisphereLight(0xffffff,0x665544,.8));
+const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(10,30,15);scene.add(sun);
+
+// terrain
+const H=[],road=[];
+function natural(x,z){
+  if(Math.abs(x)<5)return -2;
+  const fade=Math.max(0,Math.min(1,(Math.abs(x)-7)/6,(30-Math.abs(x))/5));
+  return 1+fade*Math.max(0,3+3*Math.sin(x*.3+z*.15)+2*Math.cos(z*.35));
+}
+const geo=new THREE.PlaneGeometry(80,50,80,50);geo.rotateX(-Math.PI/2);
+const pos=geo.attributes.position,col=[];
+for(let i=0;i<W*D;i++){H[i]=natural(pos.getX(i),pos.getZ(i));road[i]=false;col.push(0,0,0)}
+geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+const C=new THREE.Color();
+function paint(i){
+  pos.setY(i,H[i]);
+  C.set(road[i]?0x8a6a4a:H[i]<0?0x6b5a45:H[i]>5?0x8d8d85:0x8fa842);
+  geo.attributes.color.setXYZ(i,C.r,C.g,C.b);
+}
+function refresh(){pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals()}
+for(let i=0;i<W*D;i++)paint(i);refresh();
+scene.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true})));
+
+function box(w,h,d,c,x,y,z,parent=scene){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));
+  m.position.set(x,y,z);parent.add(m);return m;
+}
+box(10,.1,50,0x3d8fb5,0,0,0); // river
+for(let k=0;k<5;k++){const x=32+(k%2)*4,z=-6+k*3;box(2,1.6,2,0xe8d8b8,x,1.8,z);box(2.4,.6,2.4,0xb5523a,x,2.9,z)}
+
+// bulldozer (front = +x)
+const dz=new THREE.Group();scene.add(dz);
+box(2.4,.5,.5,0x333333,0,.25,.7,dz);box(2.4,.5,.5,0x333333,0,.25,-.7,dz);
+box(2,.6,1,0x1aa596,0,.75,0,dz);box(.9,.9,.9,0x1aa596,-.4,1.5,0,dz);
+box(.25,.8,2.2,0x14756b,1.55,.45,0,dz);
+let px=-32,pz=0,ang=0,stones=0,bridge=false,won=false;
+const keys={};
+for(const id of['up','down','left','right']){
+  const b=document.getElementById(id);
+  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[id]=true};
+  b.onpointerup=b.onpointercancel=()=>keys[id]=false;
+}
+const arrows={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'};
+onkeydown=e=>{if(arrows[e.key])keys[arrows[e.key]]=true};
+onkeyup=e=>{if(arrows[e.key])keys[arrows[e.key]]=false};
+
+const idx=(x,z)=>Math.round(z+OZ)*W+Math.round(x+OX);
+function doze(){
+  let changed=false;
+  for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+    const x=Math.round(px)+a,z=Math.round(pz)+b;
+    if(Math.abs(x)>40||Math.abs(z)>25||Math.abs(x)<5)continue;
+    const i=idx(x,z);
+    if(road[i])continue;
+    stones+=Math.max(0,H[i]-1)*.6+.15;
+    H[i]=1;road[i]=true;paint(i);changed=true;
+  }
+  if(changed)refresh();
+}
+
+const btn=document.getElementById('bridge'),msg=document.getElementById('msg');
+let note='',noteT=0;
+btn.onclick=()=>{
+  if(bridge)return;
+  if(Math.abs(px)>9){note='قرب للواد أولاً';noteT=2;return}
+  if(stones<NEED){note='خاصك '+NEED+' ديال الحجر';noteT=2;return}
+  bridge=true;stones-=NEED;btn.hidden=true;
+  const z=Math.max(-23,Math.min(23,Math.round(pz)));
+  box(12,.3,4,0x9a9a92,0,.85,z);
+  for(const x of[-3,0,3])box(.8,2.8,3,0x77776f,x,-.6,z);
+  for(const s of[-2,2])box(12,.5,.2,0x6b4a2f,0,1.3,z+s);
+  for(let x=-5;x<=5;x++)for(let k=-2;k<=2;k++)road[idx(x,z+k)]=true;
+};
+
+// is the village connected to the start by road?
+function findPath(){
+  const start=idx(-32,0),goal=idx(30,0),prev=new Map([[start,-1]]),q=[start];
+  for(let n=0;n<q.length;n++){
+    const i=q[n];
+    if(i===goal){const p=[];for(let j=i;j>=0;j=prev.get(j))p.push(j);return p.reverse()}
+    for(const j of[i+1,i-1,i+W,i-W])
+      if(road[j]&&!prev.has(j)){prev.set(j,i);q.push(j)}
+  }
+}
+for(let k=-2;k<=2;k++)for(let a=28;a<=31;a++){const i=idx(a,k);road[i]=true;paint(i)}
+refresh();
+const people=[0,1,2,3].map(k=>box(.5,1,.5,[0xd9443a,0x2f5fb3,0xf2b21b,0x7a3fa0][k],30,1.5,k-1.5));
+let path=null,walk=0,last=performance.now();
+
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  ang+=((keys.left?1:0)-(keys.right?1:0))*2*dt;
+  const v=((keys.up?1:0)-(keys.down?1:0))*7*dt;
+  if(v){
+    const nx=Math.max(-37,Math.min(37,px+Math.cos(ang)*v));
+    const nz=Math.max(-23,Math.min(23,pz-Math.sin(ang)*v));
+    if(Math.abs(nx)>6||(bridge&&road[idx(nx,nz)])){px=nx;pz=nz;doze()}
+    else if(!bridge){note='الواد! خاصك قنطرة';noteT=2}
+    if(!won){path=findPath();won=!!path}
+  }
+  dz.position.set(px,1,pz);dz.rotation.y=ang;
+  if(won){
+    walk+=dt*8;
+    people.forEach((p,k)=>{
+      const i=path[Math.max(0,path.length-1-(Math.floor(walk)+k*3)%path.length)];
+      p.position.set(i%W-OX,1.5,Math.floor(i/W)-OZ);
+    });
+  }
+  noteT-=dt;
+  msg.textContent=won?'مبروك! القرويين دابا كيدوزو فالطريق 🎉':noteT>0?note:
+    'شق الطريق حتى للدوار. الحجر: '+Math.floor(stones)+(bridge?'':' / '+NEED);
+  cam.position.set(px-10,14,pz+11);cam.lookAt(px+2,1,pz);
+  ren.render(scene,cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
