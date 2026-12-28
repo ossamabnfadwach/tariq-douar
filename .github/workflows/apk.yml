@@ -1,35 +1,30 @@
-name: APK
-on: [workflow_dispatch]
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - uses: actions/setup-java@v5
+          node-version: 22
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - run: |
-          mkdir www
-          cp index.html www/
-          URL=https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js
-          curl -fL $URL -o www/three.min.js
-          sed -i "s#$URL#three.min.js#" www/index.html
           npm init -y
-          npm i @capacitor/core@6 @capacitor/android@6 @capacitor/cli@6
-          npx cap init "Tariq Douar" ma.douar.game --web-dir www
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 three@0.128.0
+          mkdir www
+          cp index.html node_modules/three/build/three.min.js www/
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/##' www/index.html
+          npx cap init "Village Bridge Builder" com.village.bridgebuilder --web-dir=www
           npx cap add android
-          sed -i 's#android:name=".MainActivity"#& android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
-          ICON="$(ls icon*.png | head -n1)"
-          for f in android/app/src/main/res/mipmap-*/ic_launcher*.png; do
-            convert "$ICON" -resize "$(identify -format '%wx%h' $f)!" $f
-          done
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
           cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: tariq-douar-apk
+          name: village-bridge-builder-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
