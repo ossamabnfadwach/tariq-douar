@@ -24,8 +24,9 @@ jobs:
           npx cap add android
           sed -i 's#android:name=".MainActivity"#& android:screenOrientation="sensorLandscape"#' android/app/src/main/AndroidManifest.xml
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          ICON="$(ls icon*.png | head -n1)"
           for f in android/app/src/main/res/mipmap-*/ic_launcher*.png; do
-            convert icon.png -resize "$(identify -format '%wx%h' $f)!" $f
+            convert "$ICON" -resize "$(identify -format '%wx%h' $f)!" $f
           done
           cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
